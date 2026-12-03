@@ -1,6 +1,10 @@
 # Reproducing the paper
 
-`paper/main.tex` is built from `paper/tables/*.tex`, `paper/fig_*.{pdf,dat,tex}`
+The paper is `paper/main_readable.tex` (Russian version: `paper/main_readable_ru.tex`).
+The earlier long version, `paper/main.tex` / `paper/main_ru.tex`, is kept for reference;
+its numbers are checked by `experiments/check_numbers_long.py`.
+
+`paper/main_readable.tex` is built from `paper/tables/*.tex`, `paper/fig_*.{pdf,dat,tex}`
 and the numbers quoted in the text. Every one of them comes from a script in
 `experiments/`, run in the order below from the repository root. Setup:
 `python experiments/setup_experiments.py` (pinned versions in
@@ -53,4 +57,5 @@ composite targets) is not used by the paper; `README.md` describes it.
 | Figure 1 | `python experiments/fig_example.py` | `paper/fig_example.pdf` |
 | Figure 2 | hand-drawn TikZ, `paper/fig_mechanism.tex` | - |
 | every number in the text against the results | `python experiments/check_numbers.py` | exits non-zero on any drift |
-| PDF | `cd paper && pdflatex main && bibtex main && pdflatex main && pdflatex main` | `paper/main.pdf` |
+| PDF | `cd paper && pdflatex main_readable && bibtex main_readable && pdflatex main_readable && pdflatex main_readable` | `paper/main_readable.pdf` |
+| PDF, Russian (uses `fontspec`, so XeLaTeX) | `cd paper && xelatex main_readable_ru && bibtex main_readable_ru && xelatex main_readable_ru && xelatex main_readable_ru` | `paper/main_readable_ru.pdf` |
