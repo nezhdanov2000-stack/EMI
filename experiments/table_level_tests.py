@@ -16,7 +16,15 @@ script answers the across-tables question the standard way (Demsar, 2006):
   dropped (Pratt), ties get mid-ranks, and the null distribution of the
   signed-rank sum is enumerated by dynamic programming over the actual
   ranks, so no normal approximation is used at 10-20 tables;
-* Holm's step-down over the pairs of one (selection rule, metric) family;
+* Holm's step-down over the pairs of one (selection rule, metric) family,
+  twice: over every pair (`p_holm`), and over the TESTABLE pairs only
+  (`p_holm_testable`). A pair compared on n tables cannot reach a two-sided
+  exact p below 2^(1-n) (all differences non-zero and of one sign); when
+  that bound exceeds ALPHA the pair can never be rejected, and by Tarone's
+  argument (Tarone, 1990) it may be left out of the multiplicity family
+  without loss of family-wise control. The rule reads only n, never the
+  differences, and is fixed here: n >= 6 at ALPHA = 0.05. Untestable pairs
+  get `p_holm_testable` = NaN;
 * for the methods present on every table, the Friedman test with the mean
   ranks (rank 1 = best).
 
@@ -116,6 +124,14 @@ def wilcoxon_exact(differences: Sequence[float]) -> Tuple[float, float, int, int
     distance = abs(2 * observed - total)
     extreme = sum(c for s, c in enumerate(counts) if abs(2 * s - total) >= distance)
     return observed / 2.0, extreme / float(2 ** len(kept)), positive, zero, negative
+
+
+ALPHA = 0.05
+
+
+def testable(n_tables: int, alpha: float = ALPHA) -> bool:
+    """Whether an exact two-sided signed-rank test on n tables can reach p <= alpha at all."""
+    return n_tables >= 1 and 2.0 ** (1 - n_tables) <= alpha
 
 
 def holm(p_values: Sequence[float]) -> List[float]:
@@ -228,10 +244,14 @@ def analyse(rows: Sequence[Dict[str, str]], budget: int) -> List[Dict[str, objec
                     "first_better": positive, "equal": zero, "second_better": negative,
                     "mean_difference": sum(differences) / len(differences),
                     "median_difference": (ordered[(len(ordered) - 1) // 2] + ordered[len(ordered) // 2]) / 2.0,
-                    "statistic": w_plus, "p": p, "p_holm": float("nan"), "mean_ranks": "",
+                    "statistic": w_plus, "p": p, "p_holm": float("nan"), "p_holm_testable": float("nan"),
+                    "mean_ranks": "",
                 })
             for row, adjusted in zip(family, holm([float(r["p"]) for r in family])):  # type: ignore[arg-type]
                 row["p_holm"] = adjusted
+            kept = [r for r in family if testable(int(r["tables"]))]  # type: ignore[arg-type]
+            for row, adjusted in zip(kept, holm([float(r["p"]) for r in kept])):  # type: ignore[arg-type]
+                row["p_holm_testable"] = adjusted
             out.extend(family)
             methods = [m for m in FRIEDMAN_METHODS if all(m in per for per in means.values())]
             if len(methods) >= 3 and len(means) >= 2:
@@ -240,7 +260,7 @@ def analyse(rows: Sequence[Dict[str, str]], budget: int) -> List[Dict[str, objec
                 out.append({
                     "selection": selection, "metric": metric, "budget": budget, "test": "friedman",
                     "first": "", "second": "", "tables": len(tables), "first_better": "", "equal": "", "second_better": "",
-                    "mean_difference": "", "median_difference": "", "statistic": statistic, "p": p, "p_holm": "",
+                    "mean_difference": "", "median_difference": "", "statistic": statistic, "p": p, "p_holm": "", "p_holm_testable": "",
                     "mean_ranks": "; ".join(f"{m} {r:.2f}" for m, r in zip(methods, mean_ranks)),
                 })
     return out
@@ -270,18 +290,18 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         writer.writeheader()
         for r in result:
             writer.writerow({k: (f"{v:.6g}" if isinstance(v, float) else v) for k, v in r.items()})
-    print(f"budget {args.budget}; unit = table; exact two-sided Wilcoxon signed-rank (Pratt), Holm within (selection, metric)")
+    print(f"budget {args.budget}; unit = table; exact two-sided Wilcoxon signed-rank (Pratt), Holm within (selection, metric); Holm-T = over testable pairs only (n >= 6 tables)")
     for selection in sorted({str(r["selection"]) for r in result}):
         for metric in METRICS:
             block = [r for r in result if r["selection"] == selection and r["metric"] == metric]
             if not block:
                 continue
             print(f"\n== {selection}, {'coverage' if metric == 'cov' else 'net coverage'}")
-            print(f"{'first':13s} {'second':15s} {'tables':>6s} {'+':>3s} {'=':>3s} {'-':>3s} {'mean diff':>10s} {'median':>8s} {'p':>8s} {'Holm':>8s}")
+            print(f"{'first':13s} {'second':15s} {'tables':>6s} {'+':>3s} {'=':>3s} {'-':>3s} {'mean diff':>10s} {'median':>8s} {'p':>8s} {'Holm':>8s} {'Holm-T':>8s}")
             for r in block:
                 if r["test"] == "wilcoxon":
                     print(f"{r['first']:13s} {r['second']:15s} {r['tables']:6d} {r['first_better']:3d} {r['equal']:3d} {r['second_better']:3d} "
-                          f"{r['mean_difference']:+10.4f} {r['median_difference']:+8.4f} {r['p']:8.4f} {r['p_holm']:8.4f}")
+                          f"{r['mean_difference']:+10.4f} {r['median_difference']:+8.4f} {r['p']:8.4f} {r['p_holm']:8.4f} {r['p_holm_testable']:8.4f}")
                 else:
                     print(f"Friedman over {r['tables']} tables: chi2 = {r['statistic']:.2f}, p = {r['p']:.4g}; mean ranks (1 = best): {r['mean_ranks']}")
     print(f"\nwrote {out}")

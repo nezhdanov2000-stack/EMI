@@ -247,6 +247,28 @@ def data_table() -> str:
     return "\n".join(lines)
 
 
+def large_real_table(g: pd.DataFrame, budget: int) -> str:
+    """Held-out coverage (%) at `budget` on the large recorded tables, informative configurations only.
+
+    Input: `results/pairwise_large_real_certified.csv` (`pairwise_partial.py --config-set large_real_certified`).
+    Columns: full grid, partial centres, free disjoint rules, CART, and the share of splits in which the
+    partial centres' held-out union reaches tau.
+    """
+    b = g[g["budget"] == budget].copy()
+    # tables alphabetically, targets in the order of the pairwise file (its first appearance), floors ascending
+    first_seen = {key: i for i, key in enumerate(dict.fromkeys(zip(g["dataset"], g["positive"])))}
+    b["_order"] = [first_seen[(ds, pos)] for ds, pos in zip(b["dataset"], b["positive"])]
+    b = b.sort_values(["dataset", "_order", "tau"])
+    lines = [r"\begin{tabular}{llr rrrr r}", r"\toprule",
+             r"table & target & $\tau$ & grid & partial & rules$_{\mathrm{disj}}$ & CART & $\ge\tau$, \%\\", r"\midrule"]
+    for _, r in b.iterrows():
+        cells = [f"{100 * float(r[c]):.1f}" for c in ("cov_vsf", "cov_partial", "cov_rules_disjoint", "cov_tree")]
+        lines.append(f"\\texttt{{{r['dataset']}}} & {r['positive']} & {float(r['tau']):g} & " + " & ".join(cells)
+                     + f" & {100 * float(r['purity_ok_partial']):.0f}\\\\")
+    lines += [r"\bottomrule", r"\end{tabular}"]
+    return "\n".join(lines)
+
+
 def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     d = with_labels(pd.read_csv(ROOT / "experiments" / "results" / "pairwise_partial.csv"))
@@ -261,6 +283,9 @@ def main() -> int:
     grid_csv = ROOT / "experiments" / "results" / "pairwise_grid.csv"
     if grid_csv.exists():  # the fixed (tau, m) grid: `pairwise_partial.py --config-set grid`
         (OUT / "grid_floors_B32.tex").write_text(grid_floor_table(pd.read_csv(grid_csv), 32) + "\n")
+    large_csv = ROOT / "experiments" / "results" / "pairwise_large_real_certified.csv"
+    if large_csv.exists():  # the two large recorded tables under the certificate: `run_jobs.py summarize --plan large_real_certified`
+        (OUT / "large_real_certified_B32.tex").write_text(large_real_table(pd.read_csv(large_csv), 32) + "\n")
     cert_csv = ROOT / "experiments" / "results" / "pairwise_grid_certified.csv"
     if cert_csv.exists():  # the same floors under the certificate: `pairwise_partial.py --config-set grid_certified`
         (OUT / "grid_floors_certified_B32.tex").write_text(grid_floor_table(pd.read_csv(cert_csv), 32, by_m=False) + "\n")
